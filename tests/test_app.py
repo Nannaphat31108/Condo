@@ -1295,3 +1295,54 @@ def test_reset_and_cancel_keep_receipts_in_daily_report(app, client):
         assert b.next_number(db, "payments", "receipt_no", today) == f"0004/{today[5:7]}/{today[:4]}"
     page = client.get(f"/admin/reports/daily?date={today}").get_data(as_text=True)
     assert pays[2] in page and "ถูกลบไปแล้ว (จากประวัติการใช้งาน)" in page
+
+
+def test_debt_plan_custom_schedule_and_penalties(app, client):
+    """ประนอมหนี้: กำหนดยอด/เดือนแต่ละงวดเอง + เบี้ยปรับ และแก้ตารางผ่อนภายหลังได้"""
+    s = Session(client)
+    s.login("admin", "admin123")
+    s.post("/admin/units/import", {"csv_text": "26/18,A,1,30,สมศรี,081\n"})
+    with app.app_context():
+        from condo import billing as b
+        db = get_db()
+        unit = db.execute("SELECT * FROM units").fetchone()
+        item = {"charge_type_id": None, "description": "ค่าส่วนกลาง", "detail": "", "quantity": 1, "unit_label": "",
+                "unit_price": 1000.0, "amount": 1000.0, "vat_amount": 0.0, "sort_order": 1, "kind": "manual"}
+        inv_id, _ = b.create_invoice(db, unit, "2026-05", [item], {}, "2026-05-01", "2026-05-15")
+        db.commit()
+        pens = [x.strip() for x in __import__("condo.db", fromlist=["get_settings"]).get_settings()
+                .get("penalty_types", "").splitlines() if x.strip()]
+    assert pens
+    page = client.get(f"/admin/debts/new?unit_id={unit['id']}").get_data(as_text=True)
+    assert 'name="pen_0"' in page and "schedule-editor" in page
+    # หนี้ 1000 + เบี้ยปรับ 200 = 1200: ตกลงงวดแรก 200 (ม.ค.), งวดสอง 400 (มี.ค. เว้น ก.พ.), งวดสาม 600
+    base = {"unit_id": unit["id"], f"inv_{inv_id}": "1", "pen_0": "200", "installments": "3", "start_period": "2027-01"}
+    r = s.post("/admin/debts/new", {**base, "sch_period": ["2027-01", "2027-03", "2027-04"],
+                                    "sch_amount": ["200", "400", "500"]})
+    assert r.status_code == 200 and "ไม่เท่ากับยอดหนี้" in r.get_data(as_text=True)
+    r = s.post("/admin/debts/new", {**base, "sch_period": ["2027-01", "2027-03", "2027-04"],
+                                    "sch_amount": ["200", "400", "600"]})
+    plan_url = r.headers["Location"]
+    with app.app_context():
+        db = get_db()
+        plan = db.execute("SELECT * FROM debt_plans").fetchone()
+        assert plan["total"] == 1200 and plan["installments"] == 3 and plan["start_period"] == "2027-01"
+        assert [tuple(x) for x in db.execute("SELECT period, amount FROM debt_plan_installments ORDER BY no")] == \
+            [("2027-01", 200), ("2027-03", 400), ("2027-04", 600)]
+        pen = db.execute("SELECT * FROM invoice_items WHERE kind='penalty'").fetchone()
+        assert (pen["description"], pen["amount"]) == (pens[0], 200)
+    page = client.get(plan_url).get_data(as_text=True)
+    assert "ยอดแต่ละงวดตามตาราง" in page and "แก้ไขตารางผ่อน" in page
+    assert "ตามจำนวนเงินและเดือนในตารางผ่อน" in client.get(f"/admin/debts/{plan['id']}/print").get_data(as_text=True)
+    # จ่ายงวดแรกแล้ว ลูกบ้านไม่สะดวก: ขอผ่อนที่เหลือ 1000 เป็น 4 งวด งวดละ 250
+    s.post(f"/admin/debts/{plan['id']}/pay", {"amount": "200", "paid_at": "2027-01-05", "method": "เงินสด"})
+    new = {"sch_period": ["2027-01", "2027-02", "2027-03", "2027-04", "2027-05"],
+           "sch_amount": ["200", "250", "250", "250", "250"]}
+    s.post(f"/admin/debts/{plan['id']}/schedule", new)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT installments FROM debt_plans").fetchone()[0] == 5
+    # งวดที่จ่ายครบแล้วแก้ไม่ได้
+    s.post(f"/admin/debts/{plan['id']}/schedule", {"sch_period": ["2027-02", "2027-03"], "sch_amount": ["600", "600"]})
+    with app.app_context():
+        assert get_db().execute("SELECT installments FROM debt_plans").fetchone()[0] == 5

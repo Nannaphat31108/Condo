@@ -16,7 +16,8 @@
 </div>
 <div class="card">
   <p>ผู้ทำสัญญา <b>{{ plan.debtor_name or '—' }}</b>{% if plan.debtor_phone %} · โทร. {{ plan.debtor_phone }}{% endif %}
-    · ทำสัญญาวันที่ {{ plan.agreement_date|thaidate }} · ผ่อน {{ plan.installments }} งวด งวดละ {{ plan.monthly|baht }} บาท
+    · ทำสัญญาวันที่ {{ plan.agreement_date|thaidate }} · ผ่อน {{ plan.installments }} งวด
+    {% if equal %}งวดละ {{ plan.monthly|baht }} บาท{% else %}ยอดแต่ละงวดตามตารางผ่อน{% endif %}
     {% if overdue %}<span class="badge unpaid">เกินกำหนด {{ overdue }} งวด</span>{% endif %}</p>
   {% if plan.note %}<p class="small">หมายเหตุ: {{ plan.note }}</p>{% endif %}
 
@@ -70,6 +71,23 @@
     </table></div>
   </div>
 </div>
+
+{% if plan.status == 'active' %}
+<details class="card" {{ 'open' if request.args.get('edit') }}>
+  <summary><b>แก้ไขตารางผ่อน</b> <span class="muted small">— ลูกบ้านไม่สะดวกตามเดิม: เลื่อนเดือน เปลี่ยนยอดงวด เพิ่ม/ลดจำนวนงวด</span></summary>
+  <form method="post" action="{{ url_for('admin.debt_schedule', plan_id=plan.id) }}" style="margin-top:.75rem" data-confirm="บันทึกตารางผ่อนใหม่ ?">
+    {{ csrf() }}
+    <div class="filters" style="margin-bottom:.5rem">
+      <div class="field"><label>แบ่งยอดที่เหลือใหม่ (งวด)</label><input type="number" min="1" max="240" id="re-n" value="{{ schedule|rejectattr('state', 'equalto', 'paid')|list|length }}" style="width:90px"></div>
+      <div class="field"><label>เริ่มเดือน</label><input type="month" id="re-start" value="{{ next.period if next else current_period }}"></div>
+      <button type="button" class="btn btn-sm" onclick="scheduleEqual(+document.getElementById('re-n').value, document.getElementById('re-start').value)">แบ่งงวดเท่ากัน</button>
+    </div>
+    {% set rows = [] %}{% for s in schedule %}{% set _ = rows.append({'period': s.period, 'amount': s.amount, 'locked': s.state == 'paid'}) %}{% endfor %}
+    {% with total=plan.total %}{% include "admin/_debt_schedule.html" %}{% endwith %}
+    <button class="btn btn-primary">บันทึกตารางผ่อนใหม่</button>
+  </form>
+</details>
+{% endif %}
 
 <div class="card">
   <h3>เปลี่ยนสถานะแผน</h3>
