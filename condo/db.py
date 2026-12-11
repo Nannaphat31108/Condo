@@ -191,6 +191,14 @@ CREATE TABLE IF NOT EXISTS debt_plans (
     created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
+-- ตารางผ่อนที่กำหนดเอง (ยอด/เดือนแต่ละงวดไม่เท่ากันได้) ไม่มีแถว = ผ่อนงวดเท่ากันตาม monthly
+CREATE TABLE IF NOT EXISTS debt_plan_installments (
+    plan_id INTEGER NOT NULL REFERENCES debt_plans(id) ON DELETE CASCADE,
+    no      INTEGER NOT NULL,
+    period  TEXT NOT NULL,
+    amount  REAL NOT NULL,
+    PRIMARY KEY (plan_id, no)
+);
 CREATE TABLE IF NOT EXISTS debt_plan_invoices (
     plan_id    INTEGER NOT NULL REFERENCES debt_plans(id) ON DELETE CASCADE,
     invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,

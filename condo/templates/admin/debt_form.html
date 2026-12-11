@@ -26,15 +26,26 @@
     <div class="field"><label>ส่วนลดตามข้อตกลง (บาท)</label><input type="number" step="0.01" min="0" name="discount" value="{{ form.get('discount', '') }}" oninput="calc()">
       <div class="help">เช่น ลดเบี้ยปรับให้ (เว้นว่าง = ไม่ลด)</div></div>
   </div>
+  {% if penalty_types %}
+  <div class="form-row">
+    {% for t in penalty_types %}
+    <div class="field"><label class="penalty-name">{{ t }} (บาท)</label>
+      <input type="number" step="0.01" min="0" name="pen_{{ loop.index0 }}" class="pen" value="{{ form.get('pen_' ~ loop.index0, '') }}" placeholder="0.00" oninput="calc()">
+      {% if loop.first %}<div class="help">กรอกเอง (ถ้ามี) — ระบบออกบิลเบี้ยปรับให้ แล้วรวมเข้ายอดผ่อน</div>{% endif %}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
   <p>ยอดหนี้ที่ตกลงผ่อน: <b id="total" style="font-size:1.3em">0.00</b> บาท</p>
 
   <h2>2. เงื่อนไขการผ่อน</h2>
   <div class="form-row">
-    <div class="field"><label>จำนวนงวด (เดือน)</label><input type="number" min="1" max="240" name="installments" value="{{ form.get('installments', 6) }}" required oninput="calc()"></div>
+    <div class="field"><label>จำนวนงวด (เดือน)</label><input type="number" min="1" max="240" name="installments" value="{{ form.get('installments', 6) }}" required oninput="regen()"></div>
     <div class="field"><label>ผ่อนงวดละประมาณ</label><div id="monthly" style="font-size:1.2em;font-weight:700;padding:.4rem 0">—</div></div>
-    <div class="field"><label>เริ่มผ่อนงวดแรก</label><input type="month" name="start_period" value="{{ form.get('start_period') or current_period }}" required></div>
+    <div class="field"><label>เริ่มผ่อนงวดแรก</label><input type="month" name="start_period" value="{{ form.get('start_period') or current_period }}" required onchange="regen()"></div>
     <div class="field"><label>วันที่ทำสัญญา</label><input type="date" name="agreement_date" value="{{ form.get('agreement_date') or today }}"></div>
   </div>
+  <h3>ตารางผ่อน <span class="muted small" style="font-weight:400">— ระบบแบ่งงวดเท่ากันให้ก่อน แก้เดือน/ยอดแต่ละงวดเองได้</span></h3>
+  {% with rows=[], total=0, current_period=current_period %}{% include "admin/_debt_schedule.html" %}{% endwith %}
   <div class="form-row">
     <div class="field"><label>ชื่อผู้ทำสัญญา</label><input type="text" name="debtor_name" value="{{ form.get('debtor_name') or unit.owner_name or unit.tenant_name }}"></div>
     <div class="field"><label>เบอร์โทร</label><input type="text" name="debtor_phone" value="{{ form.get('debtor_phone') or unit.phone }}"></div>
@@ -43,16 +54,31 @@
   <button class="btn btn-primary">บันทึกแผนประนอมหนี้</button>
 </form>
 <script>
-function calc() {
+var edited = false, f = document.getElementById('debt-form');
+var fmt = function (v) { return v.toLocaleString('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
+function debtTotal() {
   var t = 0;
   document.querySelectorAll('.inv').forEach(function (c) { if (c.checked) t += parseFloat(c.dataset.due) || 0; });
-  var f = document.getElementById('debt-form');
+  document.querySelectorAll('.pen').forEach(function (i) { t += parseFloat(i.value) || 0; });
   t += parseFloat(f.lump_amount.value) || 0;
   t -= parseFloat(f.discount.value) || 0;
-  var n = parseInt(f.installments.value) || 0, fmt = function (v) { return v.toLocaleString('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
-  document.getElementById('total').textContent = fmt(Math.max(t, 0));
-  document.getElementById('monthly').textContent = n > 0 && t > 0 ? fmt(Math.ceil(t / n)) + ' บาท' : '—';
+  return Math.max(Math.round(t * 100) / 100, 0);
 }
+// จำนวนงวด/เดือนเริ่ม เปลี่ยน = แบ่งงวดเท่ากันใหม่ (ทับตารางที่แก้ไว้)
+function regen() {
+  edited = false;
+  scheduleSetTotal(debtTotal());
+  scheduleEqual(parseInt(f.installments.value) || 0, f.start_period.value);
+}
+function calc() {
+  var t = debtTotal(), n = parseInt(f.installments.value) || 0;
+  document.getElementById('total').textContent = fmt(t);
+  document.getElementById('monthly').textContent = n > 0 && t > 0 ? fmt(Math.ceil(t / n)) + ' บาท' : '—';
+  if (edited) scheduleSetTotal(t); else { scheduleSetTotal(t); scheduleEqual(n, f.start_period.value); }
+}
+document.getElementById('schedule-rows').addEventListener('input', function () { edited = true; });
+document.getElementById('schedule-editor').addEventListener('click', function (e) { if (e.target.tagName === 'BUTTON') edited = true; });
+document.addEventListener('schedule-change', function (e) { f.installments.value = e.detail.count || f.installments.value; });
 document.querySelectorAll('.inv').forEach(function (c) { c.addEventListener('change', calc); });
 calc();
 </script>
