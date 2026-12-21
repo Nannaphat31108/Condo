@@ -1346,3 +1346,26 @@ def test_debt_plan_custom_schedule_and_penalties(app, client):
     s.post(f"/admin/debts/{plan['id']}/schedule", {"sch_period": ["2027-02", "2027-03"], "sch_amount": ["600", "600"]})
     with app.app_context():
         assert get_db().execute("SELECT installments FROM debt_plans").fetchone()[0] == 5
+
+
+def test_activity_log_owner_only_and_every_day_of_month(app, client):
+    """ประวัติการใช้งาน: เฉพาะ admin หลักดูได้ / ดูรายเดือนได้ครบทุกวัน (ไม่ตัดที่ 500 รายการล่าสุด)"""
+    s = Session(client)
+    s.login("admin", "admin123")
+    with app.app_context():
+        db = get_db()
+        # วันที่ 16 มีรายการ แล้วตามด้วยรายการอื่นอีกมาก (เดิมหน้าแสดงแค่ 500 รายการล่าสุด วันที่ 16 จึงหลุด)
+        db.execute("INSERT INTO activity_log (username, action, created_at) VALUES ('admin','รับชำระ วันสิบหก','2026-11-16 10:00:00')")
+        db.executemany("INSERT INTO activity_log (username, action, created_at) VALUES ('admin','งานอื่น',?)",
+                       [(f"2026-11-{17 + i % 13:02d} 09:00:00",) for i in range(600)])
+        db.commit()
+    page = client.get("/admin/activity?month=2026-11").get_data(as_text=True)
+    assert "รับชำระ วันสิบหก" in page and "601 รายการทั้งเดือน" in page
+    page = client.get("/admin/activity?date=2026-11-16").get_data(as_text=True)
+    assert "รับชำระ วันสิบหก" in page and "งานอื่น" not in page
+    # ผู้ดูแลอีกคน (role admin แต่ไม่ใช่บัญชี admin หลัก) ดูไม่ได้ และไม่เห็นเมนู
+    s.post("/admin/users/new", {"username": "staff1", "password": "secret1", "role": "admin", "active": "1"})
+    s.post("/logout")
+    s.login("staff1", "secret1")
+    assert client.get("/admin/activity").status_code == 302
+    assert "ประวัติการใช้งาน" not in client.get("/admin/").get_data(as_text=True)

@@ -42,6 +42,26 @@ def admin_required(view):
     return wrapped
 
 
+OWNER_USERNAME = "admin"
+
+
+def is_owner(user):
+    """บัญชีผู้ดูแลหลัก (admin) — ดูประวัติการใช้งานได้คนเดียว"""
+    return bool(user) and user["role"] == "admin" and user["username"] == OWNER_USERNAME
+
+
+def owner_required(view):
+    @functools.wraps(view)
+    def wrapped(**kwargs):
+        if g.user is None:
+            return redirect(url_for("auth.login", next=request.path))
+        if not is_owner(g.user):
+            flash("หน้านี้สำหรับผู้ดูแลระบบหลัก (admin) เท่านั้น", "error")
+            return redirect(url_for("index"))
+        return view(**kwargs)
+    return wrapped
+
+
 def index():
     if g.user is None:
         return redirect(url_for("auth.login"))

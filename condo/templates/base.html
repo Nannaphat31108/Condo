@@ -55,7 +55,7 @@
         <a href="{{ url_for('admin.users') }}" class="{{ 'active' if ep.startswith('admin.user') }}">ผู้ใช้งานระบบ</a>
         <a href="{{ url_for('admin.settings_page') }}" class="{{ 'active' if ep == 'admin.settings_page' }}">ตั้งค่าทั่วไป</a>
         <a href="{{ url_for('admin.printer') }}" class="{{ 'active' if ep == 'admin.printer' }}">ตั้งค่าเครื่องพิมพ์</a>
-        <a href="{{ url_for('admin.activity') }}" class="{{ 'active' if ep == 'admin.activity' }}">ประวัติการใช้งาน</a>
+        {% if is_owner(g.user) %}<a href="{{ url_for('admin.activity') }}" class="{{ 'active' if ep == 'admin.activity' }}">ประวัติการใช้งาน</a>{% endif %}
       {% else %}
         <a href="{{ url_for('resident.home') }}" class="{{ 'active' if ep == 'resident.home' }}">บิลของฉัน</a>
       {% endif %}

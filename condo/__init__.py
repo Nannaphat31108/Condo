@@ -11,7 +11,7 @@ if hasattr(time, "tzset"):
 
 from flask import Flask, abort, request, session
 
-from . import billing, db
+from . import auth, billing, db
 
 
 def create_app(test_config=None):
@@ -69,6 +69,7 @@ def create_app(test_config=None):
         THAI_MONTHS=billing.THAI_MONTHS,
         UNIT_TYPE_LABELS=billing.UNIT_TYPE_LABELS,
         CHARGE_UNIT_TYPE_LABELS=billing.CHARGE_UNIT_TYPE_LABELS,
+        is_owner=auth.is_owner,
     )
 
     @app.context_processor
@@ -89,7 +90,7 @@ def create_app(test_config=None):
     app.add_template_filter(billing.thai_date_short, "thaidate_short")
     app.add_template_filter(billing.invoice_period_label, "invperiod")
 
-    from . import auth, views_admin, views_debts, views_expenses, views_resident  # noqa: F401 (เพิ่ม route ใน admin)
+    from . import views_admin, views_debts, views_expenses, views_resident  # noqa: F401 (เพิ่ม route ใน admin)
     app.register_blueprint(auth.bp)
     app.register_blueprint(views_admin.bp)
     app.register_blueprint(views_resident.bp)
