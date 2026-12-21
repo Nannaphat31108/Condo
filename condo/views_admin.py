@@ -14,7 +14,7 @@ from flask import (Blueprint, Response, abort, flash, g, redirect, render_templa
 from werkzeug.security import generate_password_hash
 
 from . import billing
-from .auth import MIN_PASSWORD_LENGTH, admin_required
+from .auth import MIN_PASSWORD_LENGTH, admin_required, owner_required
 from .db import DEFAULT_SETTINGS, get_db, get_settings, log_activity
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -1922,10 +1922,40 @@ def backup():
 
 
 @bp.route("/activity")
-@admin_required
+@owner_required
 def activity():
-    rows = get_db().execute("SELECT * FROM activity_log ORDER BY id DESC LIMIT 500").fetchall()
-    return render_template("admin/activity.html", rows=rows)
+    """ประวัติการใช้งานรายเดือน: เห็นจำนวนรายการทุกวันของเดือน (ไม่ตัดรายการเก่าทิ้ง) กดดูรายวันได้"""
+    db = get_db()
+    day = request.args.get("date", "")
+    try:
+        day = date.fromisoformat(day).isoformat()
+    except ValueError:
+        day = ""
+    month = day[:7] if day else (request.args.get("month") if valid_period(request.args.get("month"))
+                                 else date.today().strftime("%Y-%m"))
+    q = request.args.get("q", "").strip()
+    user = request.args.get("user", "").strip()
+    where, params = ["substr(created_at,1,7)=?"], [month]
+    if q:
+        where.append("action LIKE ?")
+        params.append(f"%{q}%")
+    if user:
+        where.append("username=?")
+        params.append(user)
+    cond = " AND ".join(where)
+    counts = {r[0]: r[1] for r in db.execute(
+        f"SELECT substr(created_at,1,10) AS d, COUNT(*) FROM activity_log WHERE {cond} GROUP BY d", params)}
+    y, mo = (int(x) for x in month.split("-"))
+    days = [(f"{month}-{d:02d}", counts.get(f"{month}-{d:02d}", 0)) for d in range(1, calendar.monthrange(y, mo)[1] + 1)]
+    if day:
+        rows = db.execute(f"SELECT * FROM activity_log WHERE {cond} AND substr(created_at,1,10)=? ORDER BY id DESC",
+                          (*params, day)).fetchall()
+    else:
+        rows = db.execute(f"SELECT * FROM activity_log WHERE {cond} ORDER BY id DESC", params).fetchall()
+    usernames = [r[0] for r in db.execute("SELECT DISTINCT username FROM activity_log WHERE username IS NOT NULL"
+                                          " ORDER BY username")]
+    return render_template("admin/activity.html", rows=rows, days=days, month=month, day=day, q=q, user=user,
+                           usernames=usernames, total=sum(counts.values()))
 
 
 @bp.app_errorhandler(404)

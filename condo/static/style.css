@@ -436,3 +436,10 @@ table.by-item { max-width: 640px; }
 .line-range { display: flex; gap: .3rem; align-items: center; flex-wrap: wrap; }
 .line-range input[type=month] { width: 9.5rem; padding: .25rem .35rem; }
 .range-note { margin-top: .2rem; }
+.activity-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: .35rem; }
+.activity-days a { display: flex; flex-direction: column; align-items: center; padding: .3rem 0; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-size: .85rem; }
+.activity-days a span { font-size: .75rem; color: var(--muted); }
+.activity-days a.empty { opacity: .5; }
+.activity-days a.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.activity-days a.on span { color: #fff; }
+.activity-days a:hover { text-decoration: none; border-color: var(--primary); }

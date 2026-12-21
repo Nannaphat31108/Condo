@@ -1,6 +1,26 @@
 {% extends "base.html" %}
+{% block title %}ประวัติการใช้งาน{% endblock %}
 {% block content %}
-<h1>ประวัติการใช้งาน</h1>
+<div class="page-head">
+  <h1>ประวัติการใช้งาน — {{ day|thaidate if day else month|period }}</h1>
+  <form method="get" class="filters no-print">
+    <div class="field"><label>เดือน</label><input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"></div>
+    <div class="field"><label>ผู้ใช้</label><select name="user" onchange="this.form.submit()"><option value="">ทุกคน</option>
+      {% for u in usernames %}<option {{ 'selected' if u == user }}>{{ u }}</option>{% endfor %}</select></div>
+    <div class="field"><label>ค้นหา</label><input type="text" name="q" value="{{ q }}" placeholder="เช่น เลขห้อง เลขที่ใบเสร็จ"></div>
+    <button class="btn">ค้นหา</button>
+  </form>
+</div>
+<div class="card">
+  <h2>รายวัน ({{ total }} รายการทั้งเดือน) <span class="muted small" style="font-weight:400">— กดวันที่เพื่อดูเฉพาะวันนั้น</span></h2>
+  <div class="activity-days">
+    {% for d, n in days %}
+      <a href="{{ url_for('admin.activity', date=d, user=user, q=q) }}" class="{{ 'on' if d == day }} {{ 'empty' if not n }}">
+        <b>{{ d[8:]|int }}</b><span>{{ n if n else '—' }}</span></a>
+    {% endfor %}
+  </div>
+  {% if day %}<p class="small"><a href="{{ url_for('admin.activity', month=month, user=user, q=q) }}">← ดูทั้งเดือน</a></p>{% endif %}
+</div>
 <div class="card"><div class="table-wrap"><table>
   <thead><tr><th>เวลา</th><th>ผู้ใช้</th><th>การกระทำ</th></tr></thead>
   <tbody>{% for r in rows %}<tr><td class="nowrap small">{{ r.created_at }}</td><td>{{ r.username or '-' }}</td><td>{{ r.action }}</td></tr>
